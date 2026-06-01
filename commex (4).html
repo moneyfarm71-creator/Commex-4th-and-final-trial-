@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Commex - Student Exchange</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}
+body{font-family:'Inter',sans-serif;background:#f9fafb;margin:0;color:#111827}
+.page{display:none}
+.page.active{display:block}
+#navbar{position:fixed;top:0;left:0;right:0;z-index:50;background:rgba(255,255,255,0.85);backdrop-filter:blur(12px);border-bottom:1px solid rgba(0,0,0,0.05)}
+#auth-modal{position:fixed;inset:0;z-index:60;display:none;align-items:center;justify-content:center}
+#auth-modal .backdrop{position:absolute;inset:0;background:rgba(0,0,0,0.5)}
+#auth-modal .modal{position:relative;background:white;border-radius:24px;padding:32px;width:100%;max-width:420px;margin:16px;box-shadow:0 25px 50px -12px rgba(0,0,0,0.25)}
+#item-modal{position:fixed;inset:0;z-index:60;display:none;align-items:center;justify-content:center;padding:16px}
+#item-modal .backdrop{position:absolute;inset:0;background:rgba(0,0,0,0.5)}
+#item-modal .modal{position:relative;background:white;border-radius:24px;width:100%;max-width:700px;max-height:90vh;overflow-y:auto;box-shadow:0 25px 50px -12px rgba(0,0,0,0.25)}
+.item-card{transition:all 0.3s ease;cursor:pointer;background:white;border-radius:16px;overflow:hidden;border:1px solid #f3f4f6;box-shadow:0 1px 3px rgba(0,0,0,0.05)}
+.item-card:hover{transform:translateY(-6px);box-shadow:0 20px 40px -10px rgba(0,0,0,0.15)}
+.chat-bubble{max-width:75%;padding:10px 14px;border-radius:16px;margin-bottom:10px;font-size:14px;line-height:1.4}
+.chat-bubble.sent{background:linear-gradient(135deg,#ea580c,#c2410c);color:white;margin-left:auto;border-bottom-right-radius:4px}
+.chat-bubble.received{background:#f3f4f6;color:#1f2937;border-bottom-left-radius:4px}
+.chat-bubble.system{background:#e5e7eb;color:#6b7280;font-size:12px;text-align:center;margin:8px auto;max-width:90%;padding:6px 14px;border-radius:20px}
+.sidebar-chat{cursor:pointer;padding:16px;border-bottom:1px solid #f3f4f6;transition:background 0.2s}
+.sidebar-chat:hover{background:#f9fafb}
+.sidebar-chat.active{background:#fff7ed;border-left:4px solid #ea580c}
+.online-dot{width:8px;height:8px;background:#22c55e;border-radius:50%;display:inline-block;position:relative}
+.online-dot::after{content:'';position:absolute;inset:-3px;border-radius:50%;border:2px solid #22c55e;animation:ping 1.5s infinite}
+@keyframes ping{75%,100%{transform:scale(2);opacity:0}}
+.membership-badge{background:linear-gradient(135deg,#f97316,#ea580c);color:white;padding:4px 12px;border-radius:999px;font-size:12px;font-weight:600;display:inline-flex;align-items:center;gap:4px}
+.typing-dots{display:inline-flex;gap:3px;margin-left:6px}
+.typing-dots span{width:5px;height:5px;background:#9ca3af;border-radius:50%;animation:bounce 1.4s infinite ease-in-out}
+.typing-dots span:nth-child(2){animation-delay:0.2s}
+.typing-dots span:nth-child(3){animation-delay:0.4s}
+@keyframes bounce{0%,80%,100%{transform:scale(0)}40%{transform:scale(1)}}
+.empty-chat-state{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;color:#9ca3af;text-align:center;padding:40px}
+.empty-chat-state svg{margin-bottom:16px;color:#d1d5db}
+</style>
+</head>
+<body>
+
+<!-- NAVIGATION -->
+<nav id="navbar">
+  <div style="max-width:1280px;margin:0 auto;padding:0 16px;display:flex;justify-content:space-between;align-items:center;height:64px">
+    <div style="display:flex;align-items:center;cursor:pointer" onclick="goTo('home')">
+      <div style="width:40px;height:40px;background:linear-gradient(135deg,#f97316,#f59e0b);border-radius:12px;display:flex;align-items:center;justify-content:center;color:white;font-weight:bold;font-size:20px;margin-right:12px">C</div>
+      <span style="font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:24px">Commex</span>
+    </div>
+    <div style="display:flex;align-items:center;gap:32px">
+      <div style="display:flex;gap:32px">
+        <a href="#" onclick="goTo('browse');return false" style="color:#4b5563;text-decoration:none;font-weight:500;font-size:15px">Browse Items</a>
+        <a href="#" onclick="goTo('donate');return false" style="color:#4b5563;text-decoration:none;font-weight:500;font-size:15px">Start Donating</a>
+        <a href="#" onclick="goTo('chat');return false" style="color:#4b5563;text-decoration:none;font-weight:500;font-size:15px">My Chats</a>
+      </div>
+      <div id="auth-buttons" style="display:flex;align-items:center;gap:12px">
+        <span class="membership-badge"><svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>$5/month</span>
+        <button onclick="openAuth()" style="background:#ea580c;color:white;border:none;padding:8px 20px;border-radius:999px;font-weight:600;cursor:pointer;font-size:14px">Sign In</button>
+      </div>
+      <div id="user-menu" style="display:none;align-items:center;gap:12px">
+        <span class="membership-badge"><svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></svg>Member</span>
+        <div style="display:flex;align-items:center;gap:8px;background:#f9fafb;padding:6px 14px;border-radius:999px;border:1px solid #e5e7eb">
+          <div id="user-avatar" style="width:32px;height:32px;background:linear-gradient(135deg,#fb923c,#f59e0b);border-radius:50%;display:flex;align-items:center;justify-content:center;color:white;font-weight:bold;font-size:14px">U</div>
+          <span id="username-display" style="font-weight:500;font-size:14px">User</span>
+        </div>
+        <button onclick="doLogout()" style="background:none;border:none;cursor:pointer;color:#6b7280"><svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg></button>
+      </div>
+    </div>
+  </div>
+</nav>
+
+<!-- AUTH MODAL -->
+<div id="auth-modal">
+  <div class="backdrop" onclick="closeAuth()"></div>
+  <div class="modal">
+    <div style="text-align:center;margin-bottom:24px">
+      <h2 style="font-family:'Space Grotesk',sans-serif;font-size:28px;font-weight:700;margin:0 0 8px">Welcome to Commex</h2>
+      <p style="color:#6b7280;margin:0">Join our student community</p>
+    </div>
+    <form onsubmit="doAuth(event)">
+      <div style="margin-bottom:16px">
+        <label style="display:block;font-size:14px;font-weight:500;color:#374151;margin-bottom:6px">Email</label>
+        <input type="email" id="auth-email" required style="width:100%;padding:12px 16px;border:1px solid #d1d5db;border-radius:12px;font-size:15px;outline:none" placeholder="you@school.edu">
+      </div>
+      <div style="margin-bottom:16px">
+        <label style="display:block;font-size:14px;font-weight:500;color:#374151;margin-bottom:6px">Password</label>
+        <input type="password" id="auth-password" required style="width:100%;padding:12px 16px;border:1px solid #d1d5db;border-radius:12px;font-size:15px;outline:none" placeholder="••••••••">
+      </div>
+      <div style="background:#fff7ed;border:1px solid #fed7aa;border-radius:12px;padding:16px;margin-bottom:16px">
+        <div style="display:flex;gap:12px">
+          <svg width="20" height="20" fill="none" stroke="#ea580c" stroke-width="2" viewBox="0 0 24 24" style="flex-shrink:0;margin-top:2px"><path d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+          <div style="font-size:13px;color:#7c2d12">
+            <p style="font-weight:600;margin:0 0 4px">$5/month Membership</p>
+            <p style="margin:0">Unlimited item exchanges, full chat access, and priority support. Cancel anytime.</p>
+          </div>
+        </div>
+      </div>
+      <button type="submit" style="width:100%;background:#ea580c;color:white;border:none;padding:14px;border-radius:12px;font-weight:700;font-size:16px;cursor:pointer">Join for $5/month</button>
+    </form>
+    <p style="text-align:center;font-size:13px;color:#9ca3af;margin-top:16px">Demo: Use any email/password to sign in</p>
+  </div>
+</div>
+
+<!-- ITEM MODAL -->
+<div id="item-modal">
+  <div class="backdrop" onclick="closeItemModal()"></div>
+  <div class="modal" id="item-modal-content"></div>
+</div>
+
+<!-- HOME PAGE -->
+<div id="page-home" class="page active" style="padding-top:64px">
+  <div style="background:linear-gradient(135deg,#fff7ed,#fff,#fef3c7);padding:80px 16px;text-align:center">
+    <div style="max-width:768px;margin:0 auto">
+      <div style="display:inline-flex;align-items:center;gap:8px;background:white;border:1px solid #fed7aa;padding:8px 16px;border-radius:999px;font-size:14px;color:#c2410c;margin-bottom:32px">
+        <span style="width:8px;height:8px;background:#ea580c;border-radius:50%"></span>Student-Powered Exchange
+      </div>
+      <h1 style="font-family:'Space Grotesk',sans-serif;font-size:56px;font-weight:700;margin:0 0 24px;line-height:1.1">Share. Learn. <span style="background:linear-gradient(135deg,#ea580c,#f59e0b);-webkit-background-clip:text;-webkit-text-fill-color:transparent">Save.</span></h1>
+      <p style="font-size:20px;color:#4b5563;margin:0 0 40px;line-height:1.6">Join thousands of students exchanging textbooks, supplies, and gear. <span style="color:#ea580c;font-weight:600">$5/month membership</span> for unlimited access.</p>
+      <div style="display:flex;gap:16px;justify-content:center;flex-wrap:wrap">
+        <button onclick="goTo('browse')" style="background:#ea580c;color:white;border:none;padding:16px 32px;border-radius:999px;font-weight:700;font-size:18px;cursor:pointer;display:flex;align-items:center;gap:8px;box-shadow:0 10px 30px -10px rgba(234,88,12,0.4)"><svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>Browse Items</button>
+        <button onclick="goTo('donate')" style="background:white;color:#111827;border:2px solid #e5e7eb;padding:16px 32px;border-radius:999px;font-weight:700;font-size:18px;cursor:pointer;display:flex;align-items:center;gap:8px"><svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 6v6m0 0v6m0-6h6m-6 0H6"/></svg>Start Donating</button>
+      </div>
+    </div>
+  </div>
+  <div style="padding:80px 16px;background:white">
+    <div style="max-width:1280px;margin:0 auto;display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:48px">
+      <div style="padding:32px;background:#f9fafb;border-radius:24px">
+        <div style="width:56px;height:56px;background:#fff7ed;border-radius:16px;display:flex;align-items:center;justify-content:center;margin-bottom:24px"><svg width="28" height="28" fill="none" stroke="#ea580c" stroke-width="2" viewBox="0 0 24 24"><path d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg></div>
+        <h3 style="font-family:'Space Grotesk',sans-serif;font-size:22px;font-weight:700;margin:0 0 12px">Textbooks & Notes</h3>
+        <p style="color:#6b7280;margin:0;line-height:1.6">Share course materials, textbooks, and study notes. Save hundreds on expensive books every semester.</p>
+      </div>
+      <div style="padding:32px;background:#f9fafb;border-radius:24px">
+        <div style="width:56px;height:56px;background:#fef3c7;border-radius:16px;display:flex;align-items:center;justify-content:center;margin-bottom:24px"><svg width="28" height="28" fill="none" stroke="#d97706" stroke-width="2" viewBox="0 0 24 24"><path d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/></svg></div>
+        <h3 style="font-family:'Space Grotesk',sans-serif;font-size:22px;font-weight:700;margin:0 0 12px">Chat & Study Groups</h3>
+        <p style="color:#6b7280;margin:0;line-height:1.6">Connect with classmates, form study groups, and coordinate meetups on campus.</p>
+      </div>
+      <div style="padding:32px;background:#f9fafb;border-radius:24px">
+        <div style="width:56px;height:56px;background:#fef9c3;border-radius:16px;display:flex;align-items:center;justify-content:center;margin-bottom:24px"><svg width="28" height="28" fill="none" stroke="#ca8a04" stroke-width="2" viewBox="0 0 24 24"><path d="M13 10V3L4 14h7v7l9-11h-7z"/></svg></div>
+        <h3 style="font-family:'Space Grotesk',sans-serif;font-size:22px;font-weight:700;margin:0 0 12px">Campus Pickup</h3>
+        <p style="color:#6b7280;margin:0;line-height:1.6">Meet safely at the library, student center, or dorm. You handle the exchange, we connect you.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- BROWSE PAGE -->
+<div id="page-browse" class="page" style="padding-top:64px">
+  <div style="max-width:1280px;margin:0 auto;padding:32px 16px">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:24px;gap:16px;flex-wrap:wrap">
+      <div>
+        <h1 style="font-family:'Space Grotesk',sans-serif;font-size:36px;font-weight:700;margin:0 0 8px">Browse Items</h1>
+        <p style="color:#6b7280;margin:0">Find textbooks, supplies, and gear for your classes</p>
+      </div>
+      <div style="display:flex;gap:12px">
+        <div style="position:relative">
+          <input type="text" id="search-input" oninput="filterItems()" placeholder="Search items..." style="padding:12px 16px 12px 40px;border:1px solid #e5e7eb;border-radius:12px;font-size:15px;width:260px;outline:none">
+          <svg style="position:absolute;left:14px;top:14px" width="16" height="16" fill="none" stroke="#9ca3af" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+        </div>
+        <select id="category-filter" onchange="filterItems()" style="padding:12px 16px;border:1px solid #e5e7eb;border-radius:12px;font-size:15px;background:white;outline:none;cursor:pointer">
+          <option value="all">All Categories</option>
+          <option value="textbooks">Textbooks</option>
+          <option value="electronics">Electronics</option>
+          <option value="supplies">School Supplies</option>
+          <option value="notes">Study Notes</option>
+          <option value="dorm">Dorm & Living</option>
+        </select>
+      </div>
+    </div>
+    <div id="items-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:24px"></div>
+  </div>
+</div>
+
+<!-- DONATE PAGE -->
+<div id="page-donate" class="page" style="padding-top:64px">
+  <div style="max-width:672px;margin:0 auto;padding:32px 16px">
+    <div style="text-align:center;margin-bottom:32px">
+      <h1 style="font-family:'Space Grotesk',sans-serif;font-size:36px;font-weight:700;margin:0 0 8px">Start Donating</h1>
+      <p style="color:#6b7280;margin:0">List your textbooks, supplies, and gear for other students</p>
+    </div>
+    <div style="background:white;border-radius:24px;padding:32px;box-shadow:0 4px 6px -1px rgba(0,0,0,0.05)">
+      <form onsubmit="doDonate(event)">
+        <div style="margin-bottom:20px">
+          <label style="display:block;font-size:14px;font-weight:500;color:#374151;margin-bottom:6px">Item Title</label>
+          <input type="text" id="donate-title" required style="width:100%;padding:12px 16px;border:1px solid #d1d5db;border-radius:12px;font-size:15px;outline:none" placeholder="e.g., Calculus 3rd Edition - Stewart">
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:20px">
+          <div>
+            <label style="display:block;font-size:14px;font-weight:500;color:#374151;margin-bottom:6px">Category</label>
+            <select id="donate-category" required style="width:100%;padding:12px 16px;border:1px solid #d1d5db;border-radius:12px;font-size:15px;outline:none;background:white">
+              <option value="">Select category</option>
+              <option value="textbooks">Textbooks</option>
+              <option value="electronics">Electronics</option>
+              <option value="supplies">School Supplies</option>
+              <option value="notes">Study Notes</option>
+              <option value="dorm">Dorm & Living</option>
+            </select>
+          </div>
+          <div>
+            <label style="display:block;font-size:14px;font-weight:500;color:#374151;margin-bottom:6px">Condition</label>
+            <select id="donate-condition" required style="width:100%;padding:12px 16px;border:1px solid #d1d5db;border-radius:12px;font-size:15px;outline:none;background:white">
+              <option value="">Select condition</option>
+              <option value="new">Like New</option>
+              <option value="good">Good</option>
+              <option value="fair">Fair - Some Wear</option>
+              <option value="poor">Heavy Use - Still Usable</option>
+            </select>
+          </div>
+        </div>
+        <div style="margin-bottom:20px">
+          <label style="display:block;font-size:14px;font-weight:500;color:#374151;margin-bottom:6px">Course/Subject (Optional)</label>
+          <input type="text" id="donate-course" style="width:100%;padding:12px 16px;border:1px solid #d1d5db;border-radius:12px;font-size:15px;outline:none" placeholder="e.g., MATH 101, Biology, Chemistry">
+        </div>
+        <div style="margin-bottom:20px">
+          <label style="display:block;font-size:14px;font-weight:500;color:#374151;margin-bottom:6px">Description</label>
+          <textarea id="donate-desc" required rows="4" style="width:100%;padding:12px 16px;border:1px solid #d1d5db;border-radius:12px;font-size:15px;outline:none;resize:none" placeholder="Describe your item, edition, ISBN, pickup location on campus, etc."></textarea>
+        </div>
+        <div style="border:2px dashed #d1d5db;border-radius:12px;padding:32px;text-align:center;margin-bottom:20px;cursor:pointer;background:#f9fafb" onclick="alert('Photo upload simulated')">
+          <svg style="margin:0 auto 12px" width="48" height="48" fill="none" stroke="#9ca3af" stroke-width="1.5" viewBox="0 0 24 24"><path d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+          <p style="color:#4b5563;font-weight:500;margin:0 0 4px">Click to upload photos</p>
+          <p style="color:#9ca3af;font-size:14px;margin:0">or drag and drop</p>
+        </div>
+        <div style="background:#fff7ed;border:1px solid #fed7aa;border-radius:12px;padding:16px;margin-bottom:20px">
+          <div style="display:flex;gap:12px">
+            <svg width="20" height="20" fill="none" stroke="#ea580c" stroke-width="2" viewBox="0 0 24 24" style="flex-shrink:0;margin-top:2px"><path d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+            <div style="font-size:13px;color:#7c2d12">
+              <p style="font-weight:600;margin:0 0 4px">Free for Members</p>
+              <p style="margin:0">Your $5/month membership covers all exchanges. Students will message you to arrange pickup on campus.</p>
+            </div>
+          </div>
+        </div>
+        <button type="submit" style="width:100%;background:#ea580c;color:white;border:none;padding:16px;border-radius:12px;font-weight:700;font-size:16px;cursor:pointer">List Item for Students</button>
+      </form>
+    </div>
+    <div style="text-align:center;margin-top:24px">
+      <p style="color:#6b7280;margin:0 0 12px">Want to discuss with other students first?</p>
+      <a href="#" onclick="goTo('chat');return false" style="color:#ea580c;font-weight:600;text-decoration:none;display:inline-flex;align-items:center;gap:8px">My Chats<svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M17 8l4 4m0 0l-4 4m4-4H3"/></svg></a>
+    </div>
+  </div>
+</div>
+
+<!-- CHAT PAGE -->
+<div id="page-chat" class="page" style="padding-top:64px">
+  <div style="display:flex;height:calc(100vh - 64px)">
+    <!-- Sidebar -->
+    <div style="width:320px;background:white;border-right:1px solid #e5e7eb;display:flex;flex-direction:column">
+      <div style="padding:16px;border-bottom:1px solid #e5e7eb">
+        <h2 style="font-family:'Space Grotesk',sans-serif;font-size:20px;font-weight:700;margin:0">My Chats</h2>
+        <p style="font-size:13px;color:#6b7280;margin:4px 0 0">Item Conversations</p>
+      </div>
+      <div style="flex:1;overflow-y:auto">
+        <div id="empty-chats-msg" style="padding:40px 24px;text-align:center;color:#9ca3af;font-size:14px">
+          <svg style="margin:0 auto 12px" width="48" height="48" fill="none" stroke="#d1d5db" stroke-width="1.5" viewBox="0 0 24 24"><path d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/></svg>
+          <p style="margin:0">No chats yet</p>
+          <p style="margin:8px 0 0;font-size:13px">Click "Receive" on any item to start a conversation</p>
+        </div>
+        <div id="direct-messages-list"></div>
+      </div>
+      
+    </div>
+    <!-- Chat Area -->
+    <div style="flex:1;display:flex;flex-direction:column;background:#f9fafb">
+      <div style="background:white;border-bottom:1px solid #e5e7eb;padding:16px 24px;display:flex;justify-content:space-between;align-items:center">
+        <div style="display:flex;align-items:center;gap:12px">
+          <div id="chat-avatar" style="width:40px;height:40px;background:linear-gradient(135deg,#fb923c,#f59e0b);border-radius:50%;display:flex;align-items:center;justify-content:center;color:white;font-weight:bold">#</div>
+          <div>
+            <h3 id="chat-title" style="font-weight:700;margin:0;font-size:16px">Campus Hub</h3>
+            <p id="chat-status" style="font-size:13px;color:#6b7280;margin:4px 0 0">Click "Receive" on an item to start chatting</p>
+          </div>
+        </div>
+        <a href="#" onclick="goTo('browse');return false" style="color:#ea580c;font-weight:500;text-decoration:none;font-size:14px">Browse Items →</a>
+      </div>
+      <div id="messages-container" style="flex:1;overflow-y:auto;padding:24px">
+        <div class="empty-chat-state">
+          <svg width="64" height="64" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/></svg>
+          <h3 style="margin:0 0 8px;font-size:18px;font-weight:600">No active chat</h3>
+          <p style="margin:0;max-width:300px">Go to Browse Items and click "Receive" on any item to start a conversation with the item's bot.</p>
+        </div>
+      </div>
+      <div id="chat-input-area" style="background:white;border-top:1px solid #e5e7eb;padding:16px 24px;display:none">
+        <div id="typing-indicator" style="display:none;margin-bottom:8px;font-size:12px;color:#6b7280">
+          <span id="typing-user">Someone</span> is typing<span class="typing-dots"><span></span><span></span><span></span></span>
+        </div>
+        <form onsubmit="sendMessage(event)" style="display:flex;gap:12px">
+          <input type="text" id="message-input" placeholder="Type a message..." style="flex:1;padding:12px 16px;border:1px solid #d1d5db;border-radius:12px;font-size:15px;outline:none" autocomplete="off">
+          <button type="submit" style="background:#ea580c;color:white;border:none;padding:12px 24px;border-radius:12px;font-weight:600;cursor:pointer;font-size:15px;display:flex;align-items:center;gap:8px">Send<svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/></svg></button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ==================== DATA ====================
+var currentUser = null;
+var currentChat = 'community';
+var onlineUsers = ['Sarah M.','Mike T.','Jake R.','Emma L.','David K.','Lisa P.','Alex S.','Roberta H.','Jordan','Casey','Taylor','Morgan'];
+
+var items = [
+  {id:1,title:"Calculus: Early Transcendentals 8th Ed",category:"textbooks",condition:"good",location:"Library, 2nd Floor",donor:"Sarah M.",image:"https://images.unsplash.com/photo-1544947950-fa07a98d237f?w=400&h=300&fit=crop",description:"Stewart Calculus textbook. Some highlighting in chapters 1-3, rest is clean. Perfect for MATH 101/102.",posted:"2 hours ago",course:"MATH 101"},
+  {id:2,title:"MacBook Air M1 (2020)",category:"electronics",condition:"good",location:"Student Center",donor:"Mike T.",image:"https://images.unsplash.com/photo-1517336714731-489689fd1ca8?w=400&h=300&fit=crop",description:"Upgraded to M2. 8GB RAM, 256GB SSD. Battery health 92%. Includes charger and case.",posted:"5 hours ago",course:"CS Major"},
+  {id:3,title:"Chemistry Lab Goggles & Coat",category:"supplies",condition:"good",location:"Science Building",donor:"Jake R.",image:"https://images.unsplash.com/photo-1532094349884-543bc11b234d?w=400&h=300&fit=crop",description:"Standard safety goggles and white lab coat (size M). Used for CHEM 201. Both sanitized.",posted:"1 day ago",course:"CHEM 201"},
+  {id:4,title:"Biology 11th Edition - Campbell",category:"textbooks",condition:"new",location:"Dorm Hall B",donor:"Emma L.",image:"https://images.unsplash.com/photo-1589998059171-988d887df646?w=400&h=300&fit=crop",description:"Never used! Bought for BIO 150 but dropped the class. Still in original packaging.",posted:"3 hours ago",course:"BIO 150"},
+  {id:5,title:"Complete AP Physics Notes (1&2)",category:"notes",condition:"good",location:"Library Cafe",donor:"David K.",image:"https://images.unsplash.com/photo-1456513080510-7bf3a84b82f8?w=400&h=300&fit=crop",description:"Handwritten notes covering all AP Physics 1 & 2 topics. Includes practice problems.",posted:"6 hours ago",course:"PHYS 101/102"},
+  {id:6,title:"Desk Lamp + Organizer Set",category:"dorm",condition:"good",location:"Dorm Hall C",donor:"Lisa P.",image:"https://images.unsplash.com/photo-1513506003901-1e6a229e2d15?w=400&h=300&fit=crop",description:"LED desk lamp with USB charging port and bamboo desk organizer. Moving out of dorm!",posted:"12 hours ago",course:""},
+  {id:7,title:"iPad Air 4 + Apple Pencil",category:"electronics",condition:"good",location:"Student Center",donor:"Alex S.",image:"https://images.unsplash.com/photo-1544244015-0df4b3ffc6b0?w=400&h=300&fit=crop",description:"64GB, Sky Blue. Perfect for digital note-taking. Apple Pencil 2nd gen included.",posted:"4 hours ago",course:"Design Major"},
+  {id:8,title:"Graphing Calculator TI-84 Plus",category:"supplies",condition:"fair",location:"Math Building",donor:"Roberta H.",image:"https://images.unsplash.com/photo-1587145820266-a5951eebebb6?w=400&h=300&fit=crop",description:"Works perfectly, just has some scratches on the screen. All functions tested.",posted:"2 days ago",course:"MATH/STAT"},
+  {id:9,title:"Psychology 5th Ed - Myers",category:"textbooks",condition:"good",location:"Library, 3rd Floor",donor:"Jordan",image:"https://images.unsplash.com/photo-1543002588-bfa74002ed7e?w=400&h=300&fit=crop",description:"Great condition, minimal highlighting. Perfect for PSYC 101. Includes online study guide.",posted:"1 day ago",course:"PSYC 101"},
+  {id:10,title:"Mini Fridge (3.2 cu ft)",category:"dorm",condition:"good",location:"Dorm Hall A",donor:"Casey",image:"https://images.unsplash.com/photo-1584568694244-14fbdf83bd30?w=400&h=300&fit=crop",description:"Perfect dorm fridge. Freezer compartment works great. Clean and odor-free.",posted:"8 hours ago",course:""},
+  {id:11,title:"Organic Chemistry Model Kit",category:"supplies",condition:"new",location:"Science Building",donor:"Morgan",image:"https://images.unsplash.com/photo-1532094349884-543bc11b234d?w=400&h=300&fit=crop",description:"Never opened! 239 pieces for building molecular structures. Essential for OCHEM 301.",posted:"3 hours ago",course:"OCHEM 301"},
+  {id:12,title:"Economics Notes - Micro & Macro",category:"notes",condition:"good",location:"Business Building",donor:"Taylor",image:"https://images.unsplash.com/photo-1456513080510-7bf3a84b82f8?w=400&h=300&fit=crop",description:"Comprehensive typed notes for ECON 201 & 202. Includes graphs, formulas, and exam prep.",posted:"5 hours ago",course:"ECON 201/202"}
+];
+
+var messages = {
+  community: [
+    {id:1,user:"Sarah M.",text:"Hey everyone! Just posted my Calc textbook if anyone needs it for MATH 101!",time:"10:30 AM",type:"received"},
+    {id:2,user:"Mike T.",text:"Thanks Sarah! I'm taking Calc next semester. Sending you a DM.",time:"10:32 AM",type:"received"},
+    {id:3,user:"Campus Bot",text:"Welcome to Campus Hub! Coordinate meetups at the Library, Student Center, or your dorm.",time:"10:35 AM",type:"system"},
+    {id:4,user:"Jake R.",text:"Anyone in Chem 201 need lab goggles? I have an extra set posted.",time:"11:00 AM",type:"received"}
+  ]
+};
+
+var directChats = [
+  {id:'user1',name:"Sarah M.",avatar:"S",lastMessage:"Yes, library tomorrow 2pm works!",time:"2m ago",unread:1,online:true},
+  {id:'user2',name:"Mike T.",avatar:"M",lastMessage:"Is the MacBook still available?",time:"1h ago",unread:0,online:true}
+];
+
+var botResponses = {
+  greetings:["Hey!","What's up!","Hello!","Hi there!"],
+  thanks:["You're welcome!","No problem!","Happy to help!","Anytime!"],
+  textbook:["I saw some textbooks posted! Check the browse tab.","Sarah has a Calc book, Emma has Bio!"],
+  calc:["Sarah posted a Calc textbook! Perfect for MATH 101.","I used Stewart's Calc book, it's great!"],
+  chem:["Jake has lab goggles for CHEM 201!","Check the supplies section for chem stuff."],
+  bio:["Emma has the Campbell Biology book! Brand new.","Bio 150 materials are posted."],
+  laptop:["Mike posted a MacBook Air M1!","Alex has an iPad with Apple Pencil."],
+  price:["Everything is free with your $5/month membership!","No per-item fees, just the monthly membership."],
+  pickup:["Library or Student Center work great for meetups!","I'm usually at the Science Building after 2pm."],
+  help:["What do you need help with?","Ask away! We're all students here."],
+  default:["That's cool!","Nice!","For sure!","I feel that.","Same here!","Good to know!","Interesting!"]
+};
+
+// ==================== NAVIGATION ====================
+function goTo(pageName) {
+  document.querySelectorAll('.page').forEach(function(p) { p.classList.remove('active'); });
+  document.getElementById('page-' + pageName).classList.add('active');
+  window.scrollTo(0,0);
+  if(pageName === 'chat') { renderDirectChats(); if(!currentChat) { showEmptyChat(); } else { setTimeout(scrollToBottom, 50); } }
+}
+
+// ==================== AUTH ====================
+function openAuth() {
+  document.getElementById('auth-modal').style.display = 'flex';
+}
+function closeAuth() {
+  document.getElementById('auth-modal').style.display = 'none';
+}
+function doAuth(e) {
+  e.preventDefault();
+  var email = document.getElementById('auth-email').value;
+  currentUser = {email:email, name:email.split('@')[0], avatar:email[0].toUpperCase()};
+  document.getElementById('auth-buttons').style.display = 'none';
+  document.getElementById('user-menu').style.display = 'flex';
+  document.getElementById('username-display').textContent = currentUser.name;
+  document.getElementById('user-avatar').textContent = currentUser.avatar;
+  closeAuth();
+  
+  if(onlineUsers.indexOf(currentUser.name) === -1) {
+    onlineUsers.push(currentUser.name);
+    renderOnlineUsers();
+  }
+}
+function doLogout() {
+  if(currentUser) {
+    
+    onlineUsers = onlineUsers.filter(function(u) { return u !== currentUser.name; });
+    renderOnlineUsers();
+  }
+  currentUser = null;
+  document.getElementById('auth-buttons').style.display = 'flex';
+  document.getElementById('user-menu').style.display = 'none';
+  goTo('home');
+}
+
+// ==================== ITEMS ====================
+function renderItems() {
+  var grid = document.getElementById('items-grid');
+  var searchTerm = (document.getElementById('search-input') && document.getElementById('search-input').value.toLowerCase()) || '';
+  var category = (document.getElementById('category-filter') && document.getElementById('category-filter').value) || 'all';
+
+  var filtered = items.filter(function(item) {
+    var matchesSearch = item.title.toLowerCase().indexOf(searchTerm) !== -1 || item.description.toLowerCase().indexOf(searchTerm) !== -1 || (item.course && item.course.toLowerCase().indexOf(searchTerm) !== -1);
+    var matchesCategory = category === 'all' || item.category === category;
+    return matchesSearch && matchesCategory;
+  });
+
+  grid.innerHTML = filtered.map(function(item) {
+    var courseBadge = item.course ? '<div style="position:absolute;top:12px;left:12px;background:#ea580c;color:white;padding:4px 12px;border-radius:999px;font-size:12px;font-weight:600">' + item.course + '</div>' : '';
+    return '<div class="item-card" onclick="openItemModal(' + item.id + ')">' +
+      '<div style="position:relative;height:192px;overflow:hidden">' +
+        '<img src="' + item.image + '" alt="' + item.title + '" style="width:100%;height:100%;object-fit:cover">' +
+        '<div style="position:absolute;top:12px;right:12px;background:rgba(255,255,255,0.9);padding:4px 12px;border-radius:999px;font-size:12px;font-weight:600">' + item.condition + '</div>' + courseBadge +
+      '</div>' +
+      '<div style="padding:20px">' +
+        '<h3 style="font-weight:700;font-size:17px;margin:0 0 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + item.title + '</h3>' +
+        '<p style="color:#6b7280;font-size:14px;margin:0 0 16px;line-height:1.5;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">' + item.description + '</p>' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;font-size:14px">' +
+          '<div style="display:flex;align-items:center;color:#6b7280;gap:4px"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>' + item.location + '</div>' +
+          '<span style="color:#ea580c;font-weight:600">Free</span>' +
+        '</div>' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:16px;padding-top:16px;border-top:1px solid #f3f4f6">' +
+          '<div style="display:flex;align-items:center;gap:8px"><div style="width:24px;height:24px;background:linear-gradient(135deg,#fb923c,#f59e0b);border-radius:50%;display:flex;align-items:center;justify-content:center;color:white;font-size:12px;font-weight:bold">' + item.donor[0] + '</div><span style="font-size:14px;color:#4b5563">' + item.donor + '</span></div>' +
+          '<span style="font-size:12px;color:#9ca3af">' + item.posted + '</span>' +
+        '</div>' +
+      '</div>' +
+    '</div>';
+  }).join('');
+}
+function filterItems() { renderItems(); }
+
+function openItemModal(itemId) {
+  var item = items.find(function(i) { return i.id === itemId; });
+  if(!item) return;
+  var courseBadge = item.course ? '<span style="display:inline-block;background:#dbeafe;color:#1e40af;padding:4px 12px;border-radius:999px;font-size:13px;font-weight:500;margin-left:8px">' + item.course + '</span>' : '';
+  document.getElementById('item-modal-content').innerHTML = 
+    '<div style="position:relative">' +
+      '<button onclick="closeItemModal()" style="position:absolute;top:16px;right:16px;z-index:10;width:40px;height:40px;background:rgba(255,255,255,0.9);border:none;border-radius:50%;cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 6px rgba(0,0,0,0.1)"><svg width="20" height="20" fill="none" stroke="#4b5563" stroke-width="2" viewBox="0 0 24 24"><path d="M6 18L18 6M6 6l12 12"/></svg></button>' +
+      '<div style="height:300px;overflow:hidden"><img src="' + item.image + '" alt="' + item.title + '" style="width:100%;height:100%;object-fit:cover"></div>' +
+      '<div style="padding:32px">' +
+        '<div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:24px">' +
+          '<div>' +
+            '<div style="margin-bottom:8px"><span style="display:inline-block;background:#fff7ed;color:#c2410c;padding:4px 12px;border-radius:999px;font-size:13px;font-weight:500">' + item.category + '</span>' + courseBadge + '</div>' +
+            '<h2 style="font-family:'Space Grotesk',sans-serif;font-size:28px;font-weight:700;margin:0">' + item.title + '</h2>' +
+          '</div>' +
+          '<div style="text-align:right"><div style="font-size:28px;font-weight:700;color:#ea580c">Free</div><div style="font-size:14px;color:#6b7280">with $5/mo membership</div></div>' +
+        '</div>' +
+        '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-bottom:24px;font-size:14px">' +
+          '<div style="display:flex;align-items:center;gap:8px;color:#6b7280"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>' + item.location + '</div>' +
+          '<div style="display:flex;align-items:center;gap:8px;color:#6b7280"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>Condition: ' + item.condition + '</div>' +
+          '<div style="display:flex;align-items:center;gap:8px;color:#6b7280"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>Posted ' + item.posted + '</div>' +
+        '</div>' +
+        '<div style="margin-bottom:24px">' +
+          '<h3 style="font-weight:700;margin:0 0 8px">Description</h3>' +
+          '<p style="color:#6b7280;line-height:1.7;margin:0">' + item.description + '</p>' +
+        '</div>' +
+        '<div style="display:flex;align-items:center;gap:16px;background:#f9fafb;padding:16px;border-radius:16px;margin-bottom:24px">' +
+          '<div style="width:48px;height:48px;background:linear-gradient(135deg,#fb923c,#f59e0b);border-radius:50%;display:flex;align-items:center;justify-content:center;color:white;font-weight:bold;font-size:18px">' + item.donor[0] + '</div>' +
+          '<div><div style="font-weight:600">Donated by ' + item.donor + '</div><div style="font-size:14px;color:#6b7280">Student since 2024</div></div>' +
+        '</div>' +
+        '<div style="display:flex;gap:16px">' +
+          '<button onclick="startChatWithDonor(\' + item.donor + \')" style="flex:1;background:#ea580c;color:white;border:none;padding:16px;border-radius:12px;font-weight:700;font-size:16px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px"><svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/></svg>Message Student</button>' +
+          '<button onclick="receiveItem('" + item.id + "")" style="flex:1;background:#ea580c;color:white;border:none;padding:16px;border-radius:12px;font-weight:700;font-size:16px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px"><svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></svg>Receive Item</button>' +
+        '</div>' +
+      '</div>' +
+    '</div>';
+  document.getElementById('item-modal').style.display = 'flex';
+}
+function closeItemModal() {
+  document.getElementById('item-modal').style.display = 'none';
+}
+function startChatWithDonor(donorName) {
+  closeItemModal();
+  goTo('chat');
+  var existing = directChats.find(function(c) { return c.name === donorName; });
+  if(existing) {
+    switchChat(existing.id);
+  } else {
+    var newChat = {id:'user'+(directChats.length+1), name:donorName, avatar:donorName[0], lastMessage:"Chat started", time:"Just now", unread:0, online:true};
+    directChats.unshift(newChat);
+    renderDirectChats();
+    switchChat(newChat.id);
+  }
+}
+
+// ==================== DONATE ====================
+function doDonate(e) {
+  e.preventDefault();
+  if(!currentUser) { alert('Please sign in first!'); openAuth(); return; }
+  var newItem = {
+    id: items.length + 1,
+    title: document.getElementById('donate-title').value,
+    category: document.getElementById('donate-category').value,
+    condition: document.getElementById('donate-condition').value,
+    location: "Campus",
+    donor: currentUser.name,
+    image: "https://images.unsplash.com/photo-1544947950-fa07a98d237f?w=400&h=300&fit=crop",
+    description: document.getElementById('donate-desc').value,
+    posted: "Just now",
+    course: document.getElementById('donate-course').value || ""
+  };
+  items.unshift(newItem);
+  renderItems();
+  
+  alert('Item listed! Check the chat to see reactions.');
+  goTo('chat');
+  e.target.reset();
+}
